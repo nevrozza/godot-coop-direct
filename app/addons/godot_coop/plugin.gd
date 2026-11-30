@@ -524,6 +524,8 @@ func _write_status() -> void:
 		st["short"] = inv.get("short", "")
 		st["viewer_invite"] = session.get_invite("viewer").get("code", "")
 		st["ready"] = session.invites_ready
+		st["direct_port"] = session.net.local_port
+		st["direct_addresses"] = session.connection_summary()
 	Util.write_json(project_dir.path_join(".coop/status.json"), st)
 
 
