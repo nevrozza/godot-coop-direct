@@ -49,7 +49,7 @@ var mode := "editor"                 # "editor" (a Godot editor) or "download" (
 var project_dir := ""
 var profile := {}
 var settings := {
-	"port": Util.DEFAULT_PORT, "use_upnp": true, "relay_host": "", "relay_port": Util.DEFAULT_RELAY_PORT,
+	"port": Util.DEFAULT_PORT, "bind_address": "*", "use_upnp": true, "relay_host": "", "relay_port": Util.DEFAULT_RELAY_PORT,
 	"auto_accept_viewers": false, "auto_accept_all": false, "include_loopback": false,
 	"game_port": 7777, "web_link_base": "", "internet": true,
 }
@@ -159,11 +159,22 @@ func host(p_project_dir: String, p_profile: Dictionary, p_settings := {}) -> Err
 	project_dir = p_project_dir
 	profile = p_profile
 	settings.merge(p_settings, true)
+	var address := String(settings.bind_address).strip_edges()
+	settings.bind_address = address
+	if not Util.valid_host_bind(address):
+		_set_state("failed", "Selected bind address %s is not assigned to a local IPv4 interface. Choose an active interface." % address)
+		return ERR_INVALID_PARAMETER
+	if address != "*":
+		# Explicit bind is direct-only. Auxiliary sockets use separate interfaces,
+		# so disable automatic public routes and relay for this session.
+		settings.use_upnp = false
+		settings.internet = false
+		settings.relay_host = ""
 	Util.ensure_coop_dir(project_dir)
 	net = Net.new()
-	var err := net.start_host(int(settings.port))
+	var err := net.start_host(int(settings.port), address)
 	if err != OK:
-		_set_state("failed", "Couldn't open UDP port %d (in use?)" % int(settings.port))
+		_set_state("failed", "Couldn't bind UDP on %s starting at port %d (%s)" % [address, int(settings.port), error_string(err)])
 		return err
 	_wire_net()
 	my_pid = 1
@@ -268,10 +279,13 @@ func _maybe_build_invites() -> void:
 
 func _build_invites() -> void:
 	_candidates.clear()
-	for ip in Util.reachable_ipv4s():
-		_candidates.append([Invite.KIND_LAN, ip, net.local_port])
-	if settings.include_loopback or _candidates.is_empty():
-		_candidates.append([Invite.KIND_LAN, "127.0.0.1", net.local_port])
+	if net.bind_address != "*":
+		_candidates.append([Invite.KIND_LAN, net.bind_address, net.local_port])
+	else:
+		for ip in Util.reachable_ipv4s():
+			_candidates.append([Invite.KIND_LAN, ip, net.local_port])
+		if settings.include_loopback or _candidates.is_empty():
+			_candidates.append([Invite.KIND_LAN, "127.0.0.1", net.local_port])
 	for c in _extra_public:
 		var dup := false
 		for e in _candidates:

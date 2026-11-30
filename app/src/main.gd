@@ -177,7 +177,7 @@ func _demo_state(kind: String) -> void:
 func _load_settings() -> Dictionary:
 	var d: Dictionary = Util.read_json(Util.shared_data_dir().path_join("settings.json"), {})
 	var defaults := {
-		"relay_host": "", "relay_port": Util.DEFAULT_RELAY_PORT, "web_link_base": "", "port": Util.DEFAULT_PORT,
+		"relay_host": "", "relay_port": Util.DEFAULT_RELAY_PORT, "web_link_base": "", "port": Util.DEFAULT_PORT, "bind_address": "*",
 		"use_upnp": true, "auto_accept_viewers": false, "run_relay": false,
 		"projects_dir": OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS).path_join("GodotCoop"),
 	}
@@ -908,6 +908,7 @@ func _render_host() -> void:
 	else:
 		_label(pr, "Added to addons/godot_coop when you start. Teammates get it automatically.", "Body", true)
 	var o := _card(_page, "Connection")
+	_host_bind_picker(o)
 	_switch(o, "Open the port on my router automatically (UPnP)", bool(settings.use_upnp), func(on):
 		settings.use_upnp = on
 		_save_settings())
@@ -919,6 +920,27 @@ func _render_host() -> void:
 	else:
 		_label(o, "Relay %s:%d is used when a direct connection isn't possible." % [settings.relay_host, int(settings.relay_port)], "Muted", true)
 	_action_bar(not installs.installs.is_empty())
+
+
+func _host_bind_picker(parent: Control) -> void:
+	var row := _form_row(parent, "Host interface", "Select the LAN adapter's IPv4 address when a VPN is enabled.")
+	var bp := OptionButton.new()
+	bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var saved := String(settings.get("bind_address", "*"))
+	for choice in Util.host_bind_choices():
+		bp.add_item(String(choice.label))
+		bp.set_item_metadata(bp.item_count - 1, choice.address)
+		if choice.address == saved:
+			bp.select(bp.item_count - 1)
+	if String(bp.get_selected_metadata()) != saved:
+		bp.add_item(saved + " (unavailable)")
+		bp.set_item_metadata(bp.item_count - 1, saved)
+		bp.select(bp.item_count - 1)
+	bp.item_selected.connect(func(index):
+		settings["bind_address"] = String(bp.get_item_metadata(index))
+		_save_settings())
+	row.add_child(bp)
+	_label(parent, "Selecting a specific address makes hosting direct-only; UPnP, matchmaking and relay are off for this session.", "Muted", true)
 
 
 func _action_bar(enabled: bool) -> void:
@@ -940,6 +962,9 @@ func _start_hosting() -> void:
 	if exe.is_empty():
 		toast("Pick a Godot editor first.")
 		return
+	if not Util.valid_host_bind(String(settings.get("bind_address", "*"))):
+		toast("The selected host IP is no longer available. Choose an active interface.")
+		return
 	var err := Installer.install_plugin(host_dir)
 	if not err.is_empty():
 		toast(err)
@@ -947,7 +972,7 @@ func _start_hosting() -> void:
 	DirAccess.remove_absolute(host_dir.path_join(".coop/status.json"))
 	Installer.write_launch(host_dir, {
 		"mode": "host", "profile": profile,
-		"settings": {"port": int(settings.port), "use_upnp": bool(settings.use_upnp), "relay_host": String(settings.relay_host),
+		"settings": {"port": int(settings.port), "bind_address": String(settings.get("bind_address", "*")), "use_upnp": bool(settings.use_upnp), "relay_host": String(settings.relay_host),
 			"relay_port": int(settings.relay_port), "auto_accept_viewers": bool(settings.auto_accept_viewers),
 			"web_link_base": String(settings.web_link_base), "include_loopback": bool(settings.get("include_loopback", false))},
 	})
@@ -980,6 +1005,10 @@ func _render_session() -> void:
 	tl.add_child(AppTheme.badge("Live" if live else ("Starting" if not fresh else String(_host_status.get("state", "")).capitalize()), AppTheme.GOOD_TEXT if live else AppTheme.WARN))
 	_label(hv, "Godot is open. You approve people inside Godot, in the Co-op dock." if live else "Godot is starting. The first launch imports the project, which can take a minute.", "Muted", true)
 	var c := _card(_page, "Invite")
+	if fresh and _host_status.get("state") == "failed":
+		_label(c, String(_host_status.get("detail", "Hosting failed.")), "Body", true).add_theme_color_override("font_color", AppTheme.BAD)
+		_btn(c, "Back to hosting settings", show_screen.bind("host"), "Primary")
+		return
 	if not fresh or not bool(_host_status.get("ready", false)):
 		_label(c, "Preparing your invite. Checking your router and relay.", "Muted")
 		_progress(c, 0, 1, true)
@@ -996,6 +1025,7 @@ func _render_session() -> void:
 		_btn(r, "Copy link", func(): _copy(Invite.link(code), "Invite link"), "", "link")
 		_btn(r, "Copy read-only invite", func(): _copy(String(_host_status.get("viewer_invite", "")), "Read-only invite"), "", "user")
 		var dc := _card(_page, "Direct IP")
+		_label(dc, "Bound to: %s" % String(_host_status.get("bind_address", "*")), "Body")
 		_label(dc, "Actual host UDP port: %d" % int(_host_status.get("direct_port", settings.port)), "Body")
 		_label(dc, String(_host_status.get("direct_addresses", "")), "Muted", true)
 		_label(dc, "Share a reachable IP, the UDP port and an access key privately. The key is valid for this session.", "Muted", true)
@@ -1585,6 +1615,7 @@ func _render_settings() -> void:
 		settings.port = int(v)
 		_save_settings())
 	pr.add_child(ps)
+	_host_bind_picker(n)
 	var lk := _card(_page, "Invite links")
 	var lr := _form_row(lk, "godotcoop:// links", "Makes invite links open this app. Current Windows user only.")
 	_btn(lr, "Register links", _register_links, "", "link")
