@@ -35,6 +35,7 @@ func _init() -> void:
 	test_ot_client_identity()
 	test_crypto()
 	test_invite()
+	test_direct_invite()
 	test_paths()
 	test_plan()
 	test_scene_doc()
@@ -278,6 +279,25 @@ func test_crypto() -> void:
 	check(client.open(0, host.seal(0, {"t": "back"})).t == "back", "crypto host->client")
 	check(CryptoBox.decode_plain(CryptoBox.encode_plain({"t": "p"})).t == "p", "plain roundtrip")
 	check(CryptoBox.decode_plain(PackedByteArray([1, 2, 3])) == null, "plain garbage rejected")
+
+
+func test_direct_invite() -> void:
+	var iid := Util.random_bytes(6)
+	var secret := Util.random_bytes(16)
+	var original := Invite.encode(Invite.make(secret, iid, "viewer", [[Invite.KIND_PUBLIC, "203.0.113.9", 47500]], "relay.example.com", 47600, "room", "Game", Invite.FLAG_INTERNET))
+	var key := Invite.direct_key(original)
+	check(key.begins_with(Invite.DIRECT_KEY_PREFIX), "direct key prefix")
+	var direct := Invite.decode(Invite.direct_invite("10.0.0.7", 47501, key))
+	check(not direct.is_empty(), "direct credential roundtrip")
+	if not direct.is_empty():
+		check(direct.secret == secret and direct.iid == iid and direct.role == "viewer" and direct.project == "Game", "direct credential keeps identity, role and secret")
+		check(direct.cands == [[Invite.KIND_LAN, "10.0.0.7", 47501]], "direct invite has exactly the chosen route")
+		check(direct.relay_host.is_empty() and direct.room.is_empty() and direct.relay_port == 0 and direct.flags == 0, "direct invite disables alternative routes")
+	check(not Invite.direct_invite("::1", 47500, key).is_empty(), "IPv6 literal accepted")
+	check(Invite.direct_invite("example.com", 47500, key).is_empty(), "direct rejects hostname")
+	check(Invite.direct_invite("127.0.0.1", 0, key).is_empty() and Invite.direct_invite("127.0.0.1", 65536, key).is_empty(), "direct rejects invalid ports")
+	check(Invite.direct_invite("127.0.0.1", 47500, original).is_empty() and Invite.direct_invite("127.0.0.1", 47500, "gdk1.invalid").is_empty(), "direct rejects invite and malformed key")
+	check(Invite.direct_key("invalid").is_empty(), "direct rejects invalid invite")
 
 
 func test_invite() -> void:

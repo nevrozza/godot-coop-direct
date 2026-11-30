@@ -94,11 +94,13 @@ func _initialize() -> void:
 	var code: String = host.get_invite("editor").code
 	print("  invite: ", code, " (", code.length(), " chars), short: ", host.get_invite("editor").short)
 
-	# --- Joiner 1: companion-style download into an empty folder (direct connection) ---------------
+	# --- Joiner 1: companion-style download using a literal IP and separate access key ---------------
+	var direct_code := Invite.direct_invite("127.0.0.1", host.net.local_port, Invite.direct_key(code))
+	check(not direct_code.is_empty(), "manual direct IP invitation constructed")
 	var dl_dir := base_dir.path_join("dl")
 	var dl := Session.new()
 	sessions.append(dl)
-	dl.join(code, {"name": "Dex", "color": "4dabf7", "uuid": "dex-uuid"}, "download", dl_dir)
+	dl.join(direct_code, {"name": "Dex", "color": "4dabf7", "uuid": "dex-uuid"}, "download", dl_dir)
 	check(pump(6000, func(): return not join_requests.is_empty()), "host receives join request")
 	check(dl.state == "waiting_approval", "joiner waits for approval (%s)" % dl.state)
 	host.approve(join_requests[0].id, "editor")
@@ -130,7 +132,7 @@ func _initialize() -> void:
 	# --- The editor reconnects with the companion's token: no second approval --------------------
 	var ed1 := Session.new()
 	sessions.append(ed1)
-	ed1.join(code, {"name": "Dex", "color": "4dabf7", "uuid": "dex-uuid"}, "editor", dl_dir, token)
+	ed1.join(direct_code, {"name": "Dex", "color": "4dabf7", "uuid": "dex-uuid"}, "editor", dl_dir, token)
 	ed1.state_changed.connect(func(st, d): print("  [ed1 state] ", st, " ", d, " t=", Time.get_ticks_msec()))
 	ed1.log_line.connect(func(l): print("  [ed1] ", l))
 	check(pump(6000, func(): return ed1.state == "connected"), "editor joins with token (no approval)")

@@ -49,6 +49,9 @@ var join_session = null
 var join_state := ""
 var join_error := ""
 var join_code := ""
+var direct_ip := ""
+var direct_port := Util.DEFAULT_PORT
+var direct_key := ""
 var join_dest := ""
 var join_plan := {}
 var join_trust := false
@@ -992,6 +995,13 @@ func _render_session() -> void:
 		_btn(r, "Copy invite", func(): _copy(code, "Invite code"), "Primary", "copy")
 		_btn(r, "Copy link", func(): _copy(Invite.link(code), "Invite link"), "", "link")
 		_btn(r, "Copy read-only invite", func(): _copy(String(_host_status.get("viewer_invite", "")), "Read-only invite"), "", "user")
+		var dc := _card(_page, "Direct IP")
+		_label(dc, "Actual host UDP port: %d" % int(_host_status.get("direct_port", settings.port)), "Body")
+		_label(dc, String(_host_status.get("direct_addresses", "")), "Muted", true)
+		_label(dc, "Share a reachable IP, the UDP port and an access key privately. The key is valid for this session.", "Muted", true)
+		var dk := _hrow(dc)
+		_btn(dk, "Copy editor access key", func(): _copy(Invite.direct_key(code), "Direct access key"), "Primary", "copy")
+		_btn(dk, "Copy viewer access key", func(): _copy(Invite.direct_key(String(_host_status.get("viewer_invite", ""))), "Viewer access key"), "", "copy")
 		if not String(settings.web_link_base).is_empty():
 			_btn(r, "Copy web link", func(): _copy(Invite.web_link(String(settings.web_link_base), code), "Web link"), "", "globe")
 		var short := String(_host_status.get("short", ""))
@@ -1059,6 +1069,19 @@ func _default_dest(project: String) -> String:
 		p = base + " " + str(n)
 		n += 1
 	return p
+
+
+func _start_direct_join() -> void:
+	var code := Invite.direct_invite(direct_ip, direct_port, direct_key)
+	if code.is_empty():
+		join_state = "error"
+		join_error = "Enter a valid IP address, UDP port and direct access key."
+		render()
+		return
+	settings["direct_ip"] = direct_ip.strip_edges()
+	settings["direct_port"] = direct_port
+	_save_settings()
+	_start_join(code)
 
 
 func _start_join(text: String) -> void:
@@ -1202,6 +1225,23 @@ func _render_join() -> void:
 			var e := _line(fr, join_code if join_state == "error" else "", "gdc1.…")
 			e.text_submitted.connect(_start_join)
 			_btn(fr, "Connect", func(): _start_join(e.text), "Primary")
+			var dc := _card(_page, "Direct IP")
+			_label(dc, "Join over LAN, VPN or a reachable public IP. No invite link or relay required.", "Muted", true)
+			if direct_ip.is_empty():
+				direct_ip = String(settings.get("direct_ip", ""))
+				direct_port = int(settings.get("direct_port", Util.DEFAULT_PORT))
+			_line(_form_row(dc, "Host IP"), direct_ip, "10.0.0.2", func(t): direct_ip = t)
+			var pr := _form_row(dc, "UDP port")
+			var ps := SpinBox.new()
+			ps.min_value = 1
+			ps.max_value = 65535
+			ps.value = direct_port
+			ps.value_changed.connect(func(v): direct_port = int(v))
+			pr.add_child(ps)
+			var ke := _line(_form_row(dc, "Access key"), direct_key, "gdk1.…", func(t): direct_key = t)
+			ke.secret = true
+			ke.text_submitted.connect(_start_direct_join.unbind(1))
+			_btn(dc, "Connect by IP", _start_direct_join, "Primary")
 			if join_state == "error":
 				var w := _hrow(c, 8)
 				w.add_child(_icon_rect("warning", 18, AppTheme.BAD))

@@ -93,6 +93,15 @@ Peer to peer and end-to-end encrypted. The host approves everyone, and files tha
 > [!NOTE]
 > **"Windows protected your PC"?** Click **More info**, then **Run anyway**. Windows shows this for new apps that aren't code-signed yet. Signed releases are on the way (see [Code signing policy](#-code-signing-policy)), and the source is all here if you'd rather build it yourself.
 
+### Direct IP (LAN/VPN)
+
+1. Host the project normally. In the live session page or the Co-op dock, note the **actual UDP port** (default 47500; another port may be chosen if busy).
+2. Copy the **direct access key** and share it privately, along with a reachable host IP and port. Editor and viewer keys retain their original roles.
+3. On the joiner's app or dock, enter the IP, port and key in **Direct IP**, then connect. This route does not use a relay or public rendezvous services.
+4. The host approves the join as usual. The existing encrypted handshake and all collaboration features remain in place.
+
+The IP and port are remembered locally. The editor can also rejoin the last session using its existing saved invite. Access keys are random session credentials, not user-selected passwords; a new session or regenerated invites requires a new key. Over a VPN, use the host's VPN IP. Allow inbound UDP on the actual port in the host firewall.
+
 **No app?** The editor plugin works on its own too. Copy `addons/godot_coop` from [`godot_coop_plugin.zip`](https://github.com/i-Roboticist/godot-coop/releases/latest/download/godot_coop_plugin.zip) into your project, enable **Godot Co-op** under *Project → Project Settings → Plugins*, and use the Co-op dock to host or join.
 
 ## 🎥 See it in action

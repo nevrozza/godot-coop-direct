@@ -28,6 +28,10 @@ var _name_edit: LineEdit
 var _color_btn: ColorPickerButton
 var _email_edit: LineEdit
 var _join_edit: LineEdit
+var _direct_ip: LineEdit
+var _direct_port: SpinBox
+var _direct_key: LineEdit
+var _direct_copy: Button
 var _rejoin_btn: Button
 var _idle_error: Label
 var _relay_edit: LineEdit
@@ -270,6 +274,25 @@ func _build_idle() -> void:
 	_join_edit.text_submitted.connect(_do_join.unbind(1))
 	jr.add_child(_join_edit)
 	_button(jr, "Join", _do_join)
+	_header(_idle, "Direct IP")
+	_note(_idle, "Connect to the exact host IP and UDP port (LAN/VPN or reachable public IP). Ask the host for the direct access key.")
+	_direct_ip = LineEdit.new()
+	_direct_ip.placeholder_text = "Host IP (e.g. 10.0.0.2)"
+	_direct_ip.text = String(plugin.prefs.get("direct_ip", ""))
+	_idle.add_child(_direct_ip)
+	var dr := _row(_idle)
+	_direct_port = SpinBox.new()
+	_direct_port.min_value = 1
+	_direct_port.max_value = 65535
+	_direct_port.value = int(plugin.prefs.get("direct_port", Util.DEFAULT_PORT))
+	dr.add_child(_direct_port)
+	_direct_key = LineEdit.new()
+	_direct_key.placeholder_text = "Access key (gdk1.…)"
+	_direct_key.secret = true
+	_direct_key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_direct_key.text_submitted.connect(_do_direct_join.unbind(1))
+	dr.add_child(_direct_key)
+	_button(_idle, "Connect by IP", _do_direct_join)
 	_note(_idle, "Joining makes this folder match the host's project. Files you changed that the host also changed are backed up to .coop/conflicts/. Tip: the Godot Co-op app can download a project you don't have yet.")
 	_rejoin_btn = _button(_idle, "Rejoin last session", _do_rejoin, "Reload")
 	_idle_error = _note(_idle, "", Color(1, 0.45, 0.45))
@@ -307,6 +330,18 @@ func _do_join() -> void:
 	plugin.join(code)
 
 
+func _do_direct_join() -> void:
+	var code := Invite.direct_invite(_direct_ip.text, int(_direct_port.value), _direct_key.text)
+	if code.is_empty():
+		_idle_error.text = "Enter a valid IP, UDP port and direct access key."
+		return
+	_idle_error.text = ""
+	plugin.prefs["direct_ip"] = _direct_ip.text.strip_edges()
+	plugin.prefs["direct_port"] = int(_direct_port.value)
+	plugin.save_prefs()
+	plugin.join(code)
+
+
 func _do_rejoin() -> void:
 	var last: Dictionary = Util.read_json(plugin.project_dir.path_join(".coop/last_session.json"), {})
 	if last.has("invite"):
@@ -333,6 +368,11 @@ func _build_hosting() -> void:
 	_button(cr, "Copy code", func(): _copy(_invite_edit.text, "Invite code copied. Send it to your teammate."), "ActionCopy")
 	_button(cr, "Copy link", func(): _copy(Invite.link(_invite_edit.text), "Invite link copied."), "ExternalLink")
 	_weblink_copy = _button(cr, "Copy web link", func(): _copy(Invite.web_link(String(plugin.prefs.web_link_base), _invite_edit.text), "Web link copied."))
+	_direct_copy = _button(_hosting, "Copy direct access key", func():
+		var key := Invite.direct_key(_invite_edit.text)
+		if not key.is_empty():
+			_copy(key, "Direct access key copied. Share privately with your teammate."), "ActionCopy")
+	_note(_hosting, "Direct IP: give your teammate a reachable IP and the actual UDP port below, plus this key. New codes invalidate old keys for new connections.")
 	var sr := _row(_hosting)
 	_short_label = Label.new()
 	_short_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -468,6 +508,7 @@ func _refresh_hosting(s) -> void:
 	var r := "viewer" if _invite_role.selected == 1 else "editor"
 	var inv: Dictionary = s.get_invite(r)
 	_invite_edit.text = String(inv.get("code", "")) if s.invites_ready else ""
+	_direct_copy.disabled = _invite_edit.text.is_empty()
 	var short := String(s.get_invite("editor").get("short", ""))
 	_short_label.visible = not short.is_empty() and r == "editor"
 	_short_copy.visible = _short_label.visible
@@ -475,7 +516,7 @@ func _refresh_hosting(s) -> void:
 		_short_label.text = "Short code: " + Invite.pretty_short_code(short)
 		_short_label.set_meta("code", Invite.pretty_short_code(short))
 	_weblink_copy.visible = not String(plugin.prefs.web_link_base).is_empty()
-	_conn_info.text = "Reachable via: %s\n%s\n%s\n%s" % [s.connection_summary(), s.internet_status(), s.upnp_status, s.relay_status]
+	_conn_info.text = "Actual UDP port: %d\nReachable via: %s\n%s\n%s\n%s" % [s.net.local_port, s.connection_summary(), s.internet_status(), s.upnp_status, s.relay_status]
 	_auto_viewers.set_pressed_no_signal(bool(s.settings.auto_accept_viewers))
 	_trust_host_cb.set_pressed_no_signal(plugin.trust_host)
 
