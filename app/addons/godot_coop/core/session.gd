@@ -40,6 +40,7 @@ const INTERNET_TIMEOUT_MS := 30000
 const MAX_SLOTS := 12
 const VPN_TIP := "Try a free VPN that puts you on one network, like Tailscale or Radmin VPN, then use a new invite."
 const RELAY_GRACE_MS := 1500
+const MACOS_DIRECT_GRACE_MS := 2500
 const TOKEN_TTL_S := 900.0
 const MAX_CHAT := 200
 const MAX_ACTIVITY := 300
@@ -115,6 +116,9 @@ var _rdv_next := 0
 var _rdv_sent := 0
 var _rdv_answered := false
 var _rdv_info := {}
+var _internet_due := 0
+# -1 uses the platform default. Tests can set an explicit grace without external services.
+var direct_grace_ms := -1
 
 
 func _log(s: String) -> void:
@@ -124,6 +128,8 @@ func _log(s: String) -> void:
 func _set_state(s: String, detail := "") -> void:
 	state = s
 	state_detail = detail
+	if not is_host and s in ["connected", "failed", "ended", "ending"]:
+		_internet_due = 0
 	if not is_host and rdv != null and (s == "connected" or s == "failed" or s == "ended"):
 		rdv.stop()
 		rdv = null
@@ -515,6 +521,7 @@ func end_session(reason := "The host ended the session.", immediate := false) ->
 ## Stops everything right away, whatever the state: for when the editor or app is closing. It waits
 ## for background work (a router lookup can take a few seconds), which must not outlive us.
 func shutdown() -> void:
+	_internet_due = 0
 	if state == "ending":
 		_finish_end()
 	if rdv != null:
@@ -990,6 +997,10 @@ func join(invite_text: String, p_profile: Dictionary, p_mode := "editor", p_proj
 
 
 func _attempt() -> Error:
+	_internet_due = 0
+	if not is_host and rdv != null:
+		rdv.stop()
+		rdv = null
 	if net != null:
 		net.stop()
 	net = Net.new()
@@ -1012,15 +1023,31 @@ func _attempt() -> Error:
 	_rdv_sent = 0
 	_rdv_info = {}
 	if int(_invite.get("flags", 0)) & Invite.FLAG_INTERNET and settings.internet:
-		if rdv == null:
-			rdv = Rendezvous.new()
-			rdv.received.connect(_on_rdv)
-			rdv.add_channel("invite", _invite.secret)
-		_rdv_sid = Util.random_hex(8)
-		net.p2p_upnp = null if settings.use_upnp else false
-		net.p2p_open(_rdv_sid)
+		var grace := direct_grace_ms if direct_grace_ms >= 0 else (MACOS_DIRECT_GRACE_MS if OS.get_name() == "macOS" else 0)
+		if grace > 0 and not _invite.cands.is_empty():
+			_internet_due = Util.now_ms() + grace
+		else:
+			_start_internet_join()
+	_log("Join: started direct connection attempts (internet fallback %s)" % ("scheduled" if _internet_due > 0 else ("active" if rdv != null else "off")))
 	_set_state("reconnecting" if _reconnect_tries > 0 else "connecting", "Reaching %s…" % _invite.get("project", "the host"))
 	return OK
+
+
+## Start auxiliary routes only when needed on macOS. STUN and rendezvous still work;
+## router mapping is optional and disabled by default for macOS joiners during native crash investigation.
+func _start_internet_join() -> void:
+	_internet_due = 0
+	if _conn != null or net == null:
+		return
+	if rdv == null:
+		rdv = Rendezvous.new()
+		rdv.received.connect(_on_rdv)
+		rdv.add_channel("invite", _invite.secret)
+	_rdv_sid = Util.random_hex(8)
+	var use_client_upnp: bool = bool(settings.get("client_use_upnp", settings.use_upnp and OS.get_name() != "macOS"))
+	net.p2p_upnp = null if use_client_upnp else false
+	_log("Join: starting internet fallback (client UPnP %s)" % ("on" if use_client_upnp else "off"))
+	net.p2p_open(_rdv_sid)
 
 
 func _client_send_hello(conn: Dictionary) -> void:
@@ -1051,12 +1078,14 @@ func _client_packet(conn: Dictionary, ch: int, data: PackedByteArray) -> void:
 		conn.box.setup(_invite.secret, conn.nonce_c, m.nonce, false)
 		conn.state = "secure"
 		_conn = conn
+		_internet_due = 0
 		connection_kind = "internet" if conn.link.get("path", "") == "internet" else String(conn.link.kind)
 		# Commit to this path and stop the others.
 		for id in _conns.keys():
 			if id != conn.link.id:
 				_conns.erase(id)
 		net.commit(conn.link)
+		_log("Join: encrypted handshake over " + connection_kind)
 		_seal(conn, {
 			"t": "join", "name": profile.get("name", "Guest"), "color": profile.get("color", "ffffff"),
 			"email": profile.get("email", ""), "uuid": profile.get("uuid", ""), "mode": mode,
@@ -1131,6 +1160,10 @@ func _client_msg(m: Dictionary, ch: int) -> void:
 
 
 func _start_reconnect(why: String) -> void:
+	_internet_due = 0
+	if not is_host and rdv != null:
+		rdv.stop()
+		rdv = null
 	if files != null:
 		files.drop_peer(1)
 	_reconnect_tries += 1
@@ -1261,6 +1294,8 @@ func _poll_host() -> void:
 
 func _poll_client() -> void:
 	var now := Util.now_ms()
+	if _internet_due > 0 and now >= _internet_due and _conn == null and _reconnect_at == 0 and state in ["connecting", "reconnecting"]:
+		_start_internet_join()
 	if rdv != null:
 		rdv.poll()
 		if _conn == null and not _rdv_answered and not _rdv_hello.is_empty() and now >= _rdv_next and _rdv_sent < 10:
