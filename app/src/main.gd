@@ -1641,7 +1641,10 @@ func _render_settings() -> void:
 	else:
 		_label(lk, "Paste an invite link or code directly into Join a session.", "Muted", true)
 	var rl := _card(_page, "Relay server")
-	var rs := _form_row(rl, "Run here", "Forward UDP ports %d and %d on your router." % [Util.DEFAULT_RELAY_PORT, Util.DEFAULT_RELAY_PORT + 1])
+	var relay_hint := "Forward UDP ports %d and %d on your router." % [Util.DEFAULT_RELAY_PORT, Util.DEFAULT_RELAY_PORT + 1]
+	if OS.get_name() == "Windows":
+		relay_hint += " On a server, run: GodotCoop.console.exe --headless -- --relay"
+	var rs := _form_row(rl, "Run here", relay_hint)
 	_switch(rs, "Run a relay server on this PC (UDP %d)" % Util.DEFAULT_RELAY_PORT, relay != null, _on_relay_toggled)
 	if relay != null:
 		var l := _label(rl, _relay_stats(), "Muted")
