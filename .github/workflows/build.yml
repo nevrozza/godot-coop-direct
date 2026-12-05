@@ -152,7 +152,8 @@ jobs:
           set -euo pipefail
           bundle="dist/GodotCoop-macos/GodotCoop.app"
           exe="$bundle/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$bundle/Contents/Info.plist")"
-          lipo -verify_arch arm64 x86_64 "$exe"
+          lipo -archs "$exe"
+          lipo "$exe" -verify_arch arm64 x86_64
           "$exe" --headless --quit-after 10
           hdiutil verify dist/GodotCoop-macos.dmg
       - name: Upload macOS DMG
