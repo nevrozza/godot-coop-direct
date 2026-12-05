@@ -104,6 +104,23 @@ func _initialize() -> void:
 			check(pump(5000, func(): return bc.state == "connected"), "direct client connects to explicitly bound host")
 		bc.shutdown()
 		sessions.erase(bc)
+		# A full invite may advertise internet fallback even though its LAN route
+		# works. The macOS direct-first policy must avoid spinning up STUN/UPnP.
+		var full := Invite.decode(String(bound.get_invite("editor").get("code", "")))
+		full.flags = Invite.FLAG_INTERNET
+		var preferred := Session.new()
+		preferred.direct_grace_ms = 2500
+		sessions.append(preferred)
+		var before := requests.size()
+		preferred.join(Invite.link(Invite.encode(full)), {"name": "Direct-first client", "uuid": "direct-first"}, "download", base_dir.path_join("direct_first"))
+		check(preferred.rdv == null and preferred._internet_due > 0, "full invite delays auxiliary routes")
+		check(pump(2000, func(): return requests.size() > before), "full invite direct route reaches host within grace")
+		if requests.size() > before:
+			bound.approve(requests[-1].id, "editor")
+			check(pump(5000, func(): return preferred.state == "connected"), "full invite client connects")
+			check(preferred.connection_kind == "direct" and preferred.rdv == null and preferred._rdv_sid.is_empty() and preferred._internet_due == 0, "direct handshake cancels auxiliary routes")
+		preferred.shutdown()
+		sessions.erase(preferred)
 	bound.shutdown()
 	sessions.erase(bound)
 	var bad := Session.new()
