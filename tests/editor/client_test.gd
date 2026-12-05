@@ -68,8 +68,11 @@ func start(plugin) -> void:
 		await wait(0.5)
 		var ev := InputEventKey.new()
 		ev.keycode = KEY_Z
-		ev.ctrl_pressed = true
+		# Godot's ui_undo uses Command on macOS and Control on Windows/Linux.
+		ev.meta_pressed = OS.get_name() == "macOS"
+		ev.ctrl_pressed = OS.get_name() != "macOS"
 		ev.pressed = true
+		check("platform_undo_shortcut_recognized", ev.is_action("ui_undo", true), ev.as_text())
 		ce.gui_input.emit(ev)
 		ok = await until(func(): return ce.text.find("# typed by client") == -1, 5)
 		check("own_undo_applied", ok and ce.text.find("# typed by host") != -1, ce.text.c_escape().substr(0, 200))
