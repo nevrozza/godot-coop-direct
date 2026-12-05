@@ -111,9 +111,61 @@ jobs:
           path: release/
           if-no-files-found: error
 
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download Godot and macOS export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GODOT_VERSION-stable"
+          base="https://github.com/godotengine/godot-builds/releases/download/$tag"
+          curl --fail --location --retry 3 "$base/Godot_v${tag}_macos.universal.zip" -o "$RUNNER_TEMP/godot.zip"
+          ditto -x -k "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP/godot"
+          godot="$(find "$RUNNER_TEMP/godot" -path '*/Contents/MacOS/Godot' -type f -print -quit)"
+          test -x "$godot"
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+          curl --fail --location --retry 3 "$base/Godot_v${tag}_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
+          unzip -q "$RUNNER_TEMP/templates.zip" 'templates/macos.zip' 'templates/version.txt' -d "$RUNNER_TEMP/export"
+          dest="$HOME/Library/Application Support/Godot/export_templates/$GODOT_VERSION.stable"
+          mkdir -p "$dest"
+          cp "$RUNNER_TEMP/export/templates/"* "$dest/"
+      - name: Import the app project
+        run: '"$GODOT" --headless --editor --quit --path app'
+      - name: Unit tests
+        run: '"$GODOT" --headless --path app -s res://tests/unit_tests.gd'
+      - name: App tests
+        run: '"$GODOT" --headless --path app -s res://tests/app_tests.gd'
+      - name: Network tests
+        run: '"$GODOT" --headless --path app -s res://tests/net_tests.gd'
+      - name: Two-editor tests
+        run: python3 tests/editor/run_editor_tests.py
+      - name: Two-editor edge cases
+        run: python3 tests/editor/run_editor_tests.py --suite edge
+      - name: Build universal macOS DMG
+        run: python3 build.py --macos
+      - name: Verify architecture and launch exported app
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="dist/GodotCoop-macos/GodotCoop.app"
+          exe="$bundle/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$bundle/Contents/Info.plist")"
+          lipo -archs "$exe"
+          lipo "$exe" -verify_arch arm64 x86_64
+          "$exe" --headless --quit-after 10
+          hdiutil verify dist/GodotCoop-macos.dmg
+      - name: Upload macOS DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-release-files
+          path: dist/GodotCoop-macos.dmg
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -123,6 +175,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: release-files
+          path: release
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-release-files
           path: release
 
       - name: Publish the release

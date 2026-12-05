@@ -869,7 +869,7 @@ func _render_host() -> void:
 	_page_header("Host a project", "Share a project from this PC. Godot opens with an invite code for your teammates.")
 	var c := _card(_page, "Project")
 	var fr := _form_row(c, "Project folder", "The folder that contains project.godot.")
-	var path_edit := _line(fr, host_dir, "C:/Users/you/Documents/MyGame")
+	var path_edit := _line(fr, host_dir, "/Users/you/Documents/MyGame" if OS.get_name() == "macOS" else "C:/Users/you/Documents/MyGame")
 	path_edit.text_submitted.connect(func(t):
 		host_dir = t.strip_edges().replace("\\", "/")
 		render())
@@ -1400,7 +1400,25 @@ func _download_version(v: Dictionary) -> void:
 
 
 func _locate_editor() -> void:
-	_pick_file("Locate a Godot editor", PackedStringArray(["*.exe, *.x86_64 ; Godot editor"]), _on_editor_located)
+	if OS.get_name() == "macOS":
+		# Use Godot's dialog so a .app package can be selected as a directory.
+		var fd := FileDialog.new()
+		fd.file_mode = FileDialog.FILE_MODE_OPEN_ANY
+		fd.access = FileDialog.ACCESS_FILESYSTEM
+		fd.use_native_dialog = false
+		fd.title = "Select Godot.app or its executable"
+		fd.current_dir = "/Applications"
+		fd.dir_selected.connect(func(d):
+			_on_editor_located(d)
+			fd.queue_free())
+		fd.file_selected.connect(func(f):
+			_on_editor_located(f)
+			fd.queue_free())
+		fd.canceled.connect(fd.queue_free)
+		add_child(fd)
+		fd.popup_centered(Vector2i(800, 520))
+	else:
+		_pick_file("Locate a Godot editor", PackedStringArray(["*.exe, *.x86_64, *.arm64 ; Godot editor"]), _on_editor_located)
 
 
 func _on_editor_located(f: String) -> void:
@@ -1617,10 +1635,16 @@ func _render_settings() -> void:
 	pr.add_child(ps)
 	_host_bind_picker(n)
 	var lk := _card(_page, "Invite links")
-	var lr := _form_row(lk, "godotcoop:// links", "Makes invite links open this app. Current Windows user only.")
-	_btn(lr, "Register links", _register_links, "", "link")
+	if OS.get_name() == "Windows":
+		var lr := _form_row(lk, "godotcoop:// links", "Makes invite links open this app. Current Windows user only.")
+		_btn(lr, "Register links", _register_links, "", "link")
+	else:
+		_label(lk, "Paste an invite link or code directly into Join a session.", "Muted", true)
 	var rl := _card(_page, "Relay server")
-	var rs := _form_row(rl, "Run here", "Forward UDP ports %d and %d on your router. On a server, run: GodotCoop.console.exe --headless -- --relay" % [Util.DEFAULT_RELAY_PORT, Util.DEFAULT_RELAY_PORT + 1])
+	var relay_hint := "Forward UDP ports %d and %d on your router." % [Util.DEFAULT_RELAY_PORT, Util.DEFAULT_RELAY_PORT + 1]
+	if OS.get_name() == "Windows":
+		relay_hint += " On a server, run: GodotCoop.console.exe --headless -- --relay"
+	var rs := _form_row(rl, "Run here", relay_hint)
 	_switch(rs, "Run a relay server on this PC (UDP %d)" % Util.DEFAULT_RELAY_PORT, relay != null, _on_relay_toggled)
 	if relay != null:
 		var l := _label(rl, _relay_stats(), "Muted")

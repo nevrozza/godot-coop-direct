@@ -74,12 +74,18 @@ def main() -> int:
         if not rf.exists():
             print(f"{who}: NO RESULTS (see {root / (who + '.log')})")
             failures += 1
+            log = root / (who + ".log")
+            if log.exists():
+                print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-80:]))
             continue
         data = json.loads(rf.read_text(encoding="utf-8"))
         for name, ok in data["results"].items():
             print(f"  {who:6} {'PASS' if ok else 'FAIL'}  {name}")
             if not ok:
                 failures += 1
+                for line in data.get("log", []):
+                    if f"FAIL {name}" in line:
+                        print(f"    {line}")
     print(f"\neditor tests ({suite}): {failures} failure(s). Logs: {root}")
     return 1 if failures else 0
 

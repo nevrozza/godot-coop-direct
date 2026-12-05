@@ -73,6 +73,8 @@ Peer to peer and end-to-end encrypted. The host approves everyone, and files tha
 
 ## 🚀 Get started
 
+**macOS:** download `GodotCoop-macos.dmg` from this repository’s [Releases](https://github.com/nevrozza/godot-coop-direct/releases) when available, open it and drag GodotCoop into Applications. For PR builds, download the `macos-release-files` artifact from [Actions](https://github.com/nevrozza/godot-coop-direct/actions). Builds use an ad-hoc signature, not Apple Developer ID notarization; Gatekeeper may require explicit approval in Privacy & Security. Only approve builds from a trusted source. Use Join a session to paste a direct IP/access key or invite code/link (automatic `godotcoop://` browser handoff remains Windows-only). Existing Windows hosts use the same protocol and require the exact matching Godot version. Godot editor packages in `/Applications` and `~/Applications` are discovered automatically; you can also select a `.app` manually or download the matching version.
+
 1. **[Download Godot Co-op](https://github.com/i-Roboticist/godot-coop/releases/latest/download/GodotCoop-windows.zip)**, unzip it anywhere and run `GodotCoop.exe`. Nothing to install.
 2. **Host:** click **Host a project**, pick your project folder and click **Start hosting**. Godot opens with a **Co-op** dock.
 3. **Invite:** send the invite code (or the short code) to your teammate.
@@ -227,7 +229,7 @@ It's the easy way, because it downloads the project and the matching Godot versi
 <details>
 <summary><b>Mac and Linux?</b></summary>
 
-The editor plugin is plain GDScript and works anywhere Godot does. The companion app is built for Windows today; the relay also runs on Linux (`python build.py --linux`).
+The editor plugin is plain GDScript and works anywhere Godot does. The companion app supports Windows and macOS (universal Apple Silicon / Intel); the relay also runs on Linux (`python build.py --linux`).
 </details>
 
 <details>
@@ -275,6 +277,8 @@ python build.py
 ```
 
 This produces `dist/GodotCoop/GodotCoop.exe` (plus `GodotCoop.console.exe`, the web page and a relay launcher) and `dist/godot_coop_plugin.zip`. Set `GODOT=…` if your editor isn't found. Add `--test` to run all test suites first, `--linux` for a Linux build, `--sign` to code-sign with your own certificate (below).
+
+On macOS, install the matching Godot export templates and run `python3 build.py --macos` (or just `python3 build.py`). This creates `dist/GodotCoop-macos/GodotCoop.app` and `dist/GodotCoop-macos.dmg`. Override editor discovery with `GODOT=/Applications/Godot.app/Contents/MacOS/Godot`. The DMG is ad-hoc signed at the app level, not notarized. The macOS CI job runs the same test suites, verifies both executable architectures, and smoke-tests the exported bundle.
 
 Run the app from source with `Godot --path app`.
 
