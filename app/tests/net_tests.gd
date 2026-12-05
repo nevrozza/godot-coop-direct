@@ -80,6 +80,36 @@ func _initialize() -> void:
 	bf.close()
 	write(host_dir, "tools/editor_tool.gd", "@tool\nextends EditorScript\n")
 
+	# Explicit bind must advertise only its selected address, avoid external
+	# routes and still allow the authenticated Direct IP handshake.
+	var bound := Session.new()
+	sessions.append(bound)
+	var requests := []
+	bound.join_request.connect(func(req): requests.append(req))
+	var bound_err := bound.host(host_dir, {"name": "Bound host", "uuid": "bound-host"},
+		{"port": 47560, "bind_address": "127.0.0.1", "use_upnp": true, "internet": true, "relay_host": "127.0.0.1", "include_loopback": true})
+	check(bound_err == OK, "explicit loopback bind succeeds")
+	if bound_err == OK:
+		check(pump(1000, func(): return bound.invites_ready), "explicit bind invite ready")
+		var info := Invite.decode(String(bound.get_invite("editor").get("code", "")))
+		check(info.get("cands", []) == [[Invite.KIND_LAN, "127.0.0.1", bound.net.local_port]], "explicit bind advertises only selected IP")
+		check(bound.rdv == null and not bound.settings.use_upnp and info.get("relay_host", "") == "" and int(info.get("flags", -1)) == 0, "explicit bind disables auxiliary public routes")
+		var bc := Session.new()
+		sessions.append(bc)
+		var manual := Invite.direct_invite("127.0.0.1", bound.net.local_port, Invite.direct_key(String(bound.get_invite("editor").get("code", ""))))
+		bc.join(manual, {"name": "Bound client", "uuid": "bound-client"}, "download", base_dir.path_join("bound_client"))
+		check(pump(5000, func(): return not requests.is_empty()), "explicitly bound host receives authenticated join")
+		if not requests.is_empty():
+			bound.approve(requests[0].id, "editor")
+			check(pump(5000, func(): return bc.state == "connected"), "direct client connects to explicitly bound host")
+		bc.shutdown()
+		sessions.erase(bc)
+	bound.shutdown()
+	sessions.erase(bound)
+	var bad := Session.new()
+	check(bad.host(host_dir, {}, {"bind_address": "not-an-address"}) == ERR_INVALID_PARAMETER and bad.state == "failed", "invalid bind rejected without fallback")
+	bad.shutdown()
+
 	relay = Relay.new()
 	check(relay.start(47690) == OK, "relay starts")
 

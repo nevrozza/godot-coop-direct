@@ -241,6 +241,22 @@ func _build_idle() -> void:
 	_port_spin.value = int(plugin.prefs.port)
 	_port_spin.value_changed.connect(_set_pref.bind("port"))
 	pr.add_child(_port_spin)
+	_note(_adv_box, "Host interface (select Ethernet/Wi-Fi IPv4 for LAN with VPN enabled)")
+	var bp := OptionButton.new()
+	bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var saved_bind := String(plugin.prefs.get("bind_address", "*"))
+	for choice in Util.host_bind_choices():
+		bp.add_item(String(choice.label))
+		bp.set_item_metadata(bp.item_count - 1, choice.address)
+		if choice.address == saved_bind:
+			bp.select(bp.item_count - 1)
+	if String(bp.get_selected_metadata()) != saved_bind:
+		bp.add_item(saved_bind + " (unavailable)")
+		bp.set_item_metadata(bp.item_count - 1, saved_bind)
+		bp.select(bp.item_count - 1)
+	bp.item_selected.connect(func(index): _set_pref(String(bp.get_item_metadata(index)), "bind_address"))
+	_adv_box.add_child(bp)
+	_note(_adv_box, "A specific interface is direct-only: UPnP, public matchmaking and relay are disabled for this session. Automatic keeps the original behavior.")
 	_upnp_check = CheckBox.new()
 	_upnp_check.text = "Open the port on my router automatically (UPnP)"
 	_upnp_check.button_pressed = bool(plugin.prefs.use_upnp)
@@ -516,7 +532,7 @@ func _refresh_hosting(s) -> void:
 		_short_label.text = "Short code: " + Invite.pretty_short_code(short)
 		_short_label.set_meta("code", Invite.pretty_short_code(short))
 	_weblink_copy.visible = not String(plugin.prefs.web_link_base).is_empty()
-	_conn_info.text = "Actual UDP port: %d\nReachable via: %s\n%s\n%s\n%s" % [s.net.local_port, s.connection_summary(), s.internet_status(), s.upnp_status, s.relay_status]
+	_conn_info.text = "Bound to: %s\nActual UDP port: %d\nReachable via: %s\n%s\n%s\n%s" % [s.net.bind_address, s.net.local_port, s.connection_summary(), s.internet_status(), s.upnp_status, s.relay_status]
 	_auto_viewers.set_pressed_no_signal(bool(s.settings.auto_accept_viewers))
 	_trust_host_cb.set_pressed_no_signal(plugin.trust_host)
 

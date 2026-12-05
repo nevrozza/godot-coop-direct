@@ -93,6 +93,12 @@ Peer to peer and end-to-end encrypted. The host approves everyone, and files tha
 > [!NOTE]
 > **"Windows protected your PC"?** Click **More info**, then **Run anyway**. Windows shows this for new apps that aren't code-signed yet. Signed releases are on the way (see [Code signing policy](#-code-signing-policy)), and the source is all here if you'd rather build it yourself.
 
+### LAN hosting with a VPN enabled
+
+If LAN clients cannot connect while the host's VPN is on, choose the actual Ethernet/Wi-Fi IPv4 address in **Host a project → Connection → Host interface** (or the Godot dock's **Connection settings**). Start a new session and give the client the displayed bound IP, actual UDP port and direct access key.
+
+The explicit mode binds the ENet UDP socket to the selected IPv4 address and advertises only that address. It deliberately disables UPnP, public rendezvous and relay for that session; choose **Automatic (all interfaces)** for the original behavior. An unavailable address fails rather than falling back to another adapter. This does not bypass VPN firewall rules or fix OS routing; inbound UDP must still be permitted on the host.
+
 ### Direct IP (LAN/VPN)
 
 1. Host the project normally. In the live session page or the Co-op dock, note the **actual UDP port** (default 47500; another port may be chosen if busy).

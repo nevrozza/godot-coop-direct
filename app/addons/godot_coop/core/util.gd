@@ -283,6 +283,28 @@ static func reachable_ipv4s(max_count := 4) -> PackedStringArray:
 	return out
 
 
+## Explicit hosting binds to one assigned IPv4 address. Keep the unbound
+## automatic option separate; never silently fall back to it for a stale selection.
+static func host_bind_choices() -> Array:
+	var choices: Array = [{"address": "*", "label": "Automatic (all interfaces)"}]
+	var seen := {}
+	for iface in IP.get_local_interfaces():
+		var label := String(iface.get("friendly", iface.get("name", "")))
+		for address in iface.get("addresses", []):
+			var ip := String(address)
+			if not is_ipv4(ip) or not ip.is_valid_ip_address() or ip.begins_with("0.") or seen.has(ip):
+				continue
+			seen[ip] = true
+			choices.append({"address": ip, "label": ip + (" — " + label if not label.is_empty() else "")})
+	return choices
+
+
+static func valid_host_bind(address: String) -> bool:
+	if address == "*":
+		return true
+	return address.is_valid_ip_address() and is_ipv4(address) and not address.begins_with("0.") and IP.get_local_addresses().has(address)
+
+
 static func human_bytes(n: int) -> String:
 	if n < 1024:
 		return "%d B" % n

@@ -122,7 +122,7 @@ func _load_prefs() -> Dictionary:
 	var d: Dictionary = Util.read_json(project_dir.path_join(".coop/prefs.json"), {})
 	var shared: Dictionary = Util.read_json(Util.shared_data_dir().path_join("settings.json"), {})
 	var defaults := {
-		"port": Util.DEFAULT_PORT, "use_upnp": true, "relay_host": shared.get("relay_host", ""),
+		"port": Util.DEFAULT_PORT, "bind_address": shared.get("bind_address", "*"), "use_upnp": true, "relay_host": shared.get("relay_host", ""),
 		"relay_port": shared.get("relay_port", Util.DEFAULT_RELAY_PORT), "auto_accept_viewers": false,
 		"web_link_base": shared.get("web_link_base", ""), "trust_host": false, "game_port": 7777,
 	}
@@ -198,7 +198,7 @@ func _wire_files() -> void:
 func start_host() -> void:
 	_new_session()
 	var settings := {
-		"port": int(prefs.port), "use_upnp": bool(prefs.use_upnp), "relay_host": String(prefs.relay_host),
+		"port": int(prefs.port), "bind_address": String(prefs.get("bind_address", "*")), "use_upnp": bool(prefs.use_upnp), "relay_host": String(prefs.relay_host),
 		"relay_port": int(prefs.relay_port), "auto_accept_viewers": bool(prefs.auto_accept_viewers),
 		"game_port": int(prefs.game_port), "web_link_base": String(prefs.web_link_base),
 		"include_loopback": bool(prefs.get("include_loopback", false)),
@@ -524,8 +524,10 @@ func _write_status() -> void:
 		st["short"] = inv.get("short", "")
 		st["viewer_invite"] = session.get_invite("viewer").get("code", "")
 		st["ready"] = session.invites_ready
-		st["direct_port"] = session.net.local_port
-		st["direct_addresses"] = session.connection_summary()
+		if session.net != null:
+			st["direct_port"] = session.net.local_port
+			st["bind_address"] = session.net.bind_address
+			st["direct_addresses"] = session.connection_summary()
 	Util.write_json(project_dir.path_join(".coop/status.json"), st)
 
 

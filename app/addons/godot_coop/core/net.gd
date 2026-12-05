@@ -43,6 +43,7 @@ const PUNCH := [0xFF, 0x47, 0x43]
 
 var is_host := false
 var local_port := 0
+var bind_address := "*"
 var links := {}                      # link id -> link
 
 var server: ENetConnection = null    # host only
@@ -71,15 +72,20 @@ var _gone_gathers: Array = []        # closed slots still removing their router 
 var p2p_upnp = false                 # for new slots: a known UPNP router, null to look for one, false for none
 
 
-func start_host(port: int) -> Error:
+func start_host(port: int, address := "*") -> Error:
 	is_host = true
-	server = ENetConnection.new()
+	local_port = 0
+	bind_address = address.strip_edges()
+	if not Util.valid_host_bind(bind_address) or port < 1 or port > 65535:
+		return ERR_INVALID_PARAMETER
 	var err := ERR_CANT_CREATE
-	for p in range(port, port + 20):
-		err = server.create_host_bound("*", p, 64, CHANNELS)
+	for p in range(port, mini(port + 20, 65536)):
+		var socket := ENetConnection.new()
+		err = socket.create_host_bound(bind_address, p, 64, CHANNELS)
 		if err == OK:
+			server = socket
 			local_port = p
-			break
+			return OK
 	return err
 
 
