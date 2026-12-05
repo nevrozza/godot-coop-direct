@@ -41,6 +41,8 @@ func scan() -> Array:
 	for p in s.get("godot_paths", []):
 		roots.append(String(p).get_base_dir())
 	roots.append(_data_dir())
+	if OS.get_name() == "macOS":
+		roots.append("/Applications")
 	var home := OS.get_environment("USERPROFILE")
 	if home.is_empty():
 		home = OS.get_environment("HOME")
@@ -50,13 +52,12 @@ func scan() -> Array:
 		roots.append(p)
 	# The engine running this app is a candidate too when running from source.
 	var me := OS.get_executable_path()
-	if not parse_version_from_name(me.get_file()).is_empty():
+	if not parse_version_from_name(me.get_file()).is_empty() or (OS.has_feature("editor") and OS.get_name() == "macOS"):
 		_consider(me, found)
 	for r in roots:
 		_scan_dir(String(r).replace("\\", "/"), 0, found)
 	for p in s.get("godot_paths", []):
-		if FileAccess.file_exists(String(p)):
-			_consider(String(p), found)
+		_consider(String(p), found)
 	installs = found.values()
 	installs.sort_custom(func(a, b): return Util.version_label(a.version) > Util.version_label(b.version))
 	return installs
@@ -73,11 +74,28 @@ func _scan_dir(dir: String, depth: int, found: Dictionary) -> void:
 		if depth == 0 and not (low.begins_with("godot") or low.find("godot") != -1):
 			continue
 		if d.ends_with(".app"):
+			if OS.get_name() == "macOS" and low.begins_with("godot"):
+				_consider(dir.path_join(d), found)
 			continue
 		_scan_dir(dir.path_join(d), depth + 1, found)
 
 
+## Resolve a selected macOS editor bundle to its actual executable.
+static func editor_executable(path: String) -> String:
+	path = path.trim_suffix("/")
+	if OS.get_name() == "macOS" and path.ends_with(".app"):
+		for name in ["Godot", "Godot_mono"]:
+			var candidate := path.path_join("Contents/MacOS").path_join(name)
+			if FileAccess.file_exists(candidate):
+				return candidate
+		return ""
+	return path if FileAccess.file_exists(path) else ""
+
+
 func _consider(path: String, found: Dictionary) -> void:
+	path = editor_executable(path)
+	if path.is_empty() or found.has(path):
+		return
 	var v := parse_version_from_name(path.get_file())
 	if v.is_empty() and path.get_file().to_lower().begins_with("godot"):
 		v = _version_by_running(path)
@@ -105,6 +123,13 @@ static func _version_by_running(path: String) -> Dictionary:
 
 
 func add_path(path: String) -> bool:
+	path = editor_executable(path)
+	if path.is_empty():
+		return false
+	var candidates := {}
+	_consider(path, candidates)
+	if candidates.is_empty():
+		return false
 	var s := _settings()
 	var paths: Array = s.get("godot_paths", [])
 	if not paths.has(path):
@@ -195,7 +220,9 @@ func _on_done(result: int, code: int, _headers: PackedStringArray, _body: Packed
 	if exe.is_empty():
 		_finish(false, "Downloaded, but couldn't find the editor inside the archive.")
 		return
-	add_path(exe)
+	if not add_path(exe):
+		_finish(false, "Downloaded editor could not be launched or identified.")
+		return
 	_finish(true, exe)
 
 
@@ -212,6 +239,34 @@ static func extract(zip_path: String, dest: String) -> String:
 	if z.open(zip_path) != OK:
 		return ""
 	var exe := ""
+	if OS.get_name() == "macOS":
+		# Official Godot archives contain a signed .app (including permissions and
+		# potentially symlinks). Use the native extractor, not byte-by-byte writes.
+		var bundles: Array[String] = []
+		for f in z.get_files():
+			var parts := f.split("/", false)
+			if f.begins_with("/") or parts.has("..") or f.contains("\\"):
+				z.close()
+				return ""
+			for i in range(parts.size()):
+				if parts[i].ends_with(".app"):
+					var bundle := "/".join(parts.slice(0, i + 1))
+					if not bundles.has(bundle):
+						bundles.append(bundle)
+					break
+		z.close()
+		if bundles.is_empty():
+			return ""
+		# Extract into a fresh directory, never over a previous installation.
+		var stage := dest.path_join("editor-" + Util.random_hex(8))
+		Util.ensure_dir(stage)
+		if OS.execute("/usr/bin/ditto", ["-x", "-k", zip_path, stage]) != 0:
+			return ""
+		for bundle in bundles:
+			exe = editor_executable(stage.path_join(bundle))
+			if not exe.is_empty():
+				return exe
+		return ""
 	for f in z.get_files():
 		if f.ends_with("/"):
 			continue
