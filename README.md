@@ -3,14 +3,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/i-Roboticist/godot-coop/releases/latest/download/GodotCoop-windows.zip"><img src="docs/images/download.svg" alt="Download for Windows" height="56"></a>
+  <a href="https://github.com/nevrozza/godot-coop-direct/releases/latest/download/GodotCoop-windows.zip"><img src="docs/images/download.svg" alt="Download for Windows" height="56"></a>
+  <br>
+  <a href="https://github.com/nevrozza/godot-coop-direct/releases/latest/download/GodotCoop-macos.dmg"><b>Download for macOS (Universal DMG)</b></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/i-Roboticist/godot-coop/releases/latest"><img src="https://img.shields.io/github/v/release/i-Roboticist/godot-coop?style=flat-square&color=2680eb&label=release" alt="Latest release"></a>
-  <a href="https://github.com/i-Roboticist/godot-coop/releases"><img src="https://img.shields.io/github/downloads/i-Roboticist/godot-coop/total?style=flat-square&color=2d9d78&label=downloads" alt="Downloads"></a>
+  <a href="https://github.com/nevrozza/godot-coop-direct/releases/latest"><img src="https://img.shields.io/github/v/release/nevrozza/godot-coop-direct?style=flat-square&color=2680eb&label=release" alt="Latest release"></a>
+  <a href="https://github.com/nevrozza/godot-coop-direct/releases"><img src="https://img.shields.io/github/downloads/nevrozza/godot-coop-direct/total?style=flat-square&color=2d9d78&label=downloads" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/Godot-4.4%2B-478cbf?style=flat-square&logo=godotengine&logoColor=white" alt="Godot 4.4 or newer">
-  <a href="https://github.com/i-Roboticist/godot-coop/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/i-Roboticist/godot-coop/build.yml?branch=main&style=flat-square&label=tests" alt="Tests"></a>
+  <a href="https://github.com/nevrozza/godot-coop-direct/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/nevrozza/godot-coop-direct/build.yml?branch=main&style=flat-square&label=tests" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-7a3cf0?style=flat-square" alt="MIT license"></a>
 </p>
 
@@ -73,9 +75,9 @@ Peer to peer and end-to-end encrypted. The host approves everyone, and files tha
 
 ## 🚀 Get started
 
-**macOS:** download `GodotCoop-macos.dmg` from this repository’s [Releases](https://github.com/nevrozza/godot-coop-direct/releases) when available, open it and drag GodotCoop into Applications. For PR builds, download the `macos-release-files` artifact from [Actions](https://github.com/nevrozza/godot-coop-direct/actions). Builds use an ad-hoc signature, not Apple Developer ID notarization; Gatekeeper may require explicit approval in Privacy & Security. Only approve builds from a trusted source. Use Join a session to paste a direct IP/access key or invite code/link (automatic `godotcoop://` browser handoff remains Windows-only). Existing Windows hosts use the same protocol and require the exact matching Godot version. Godot editor packages in `/Applications` and `~/Applications` are discovered automatically; you can also select a `.app` manually or download the matching version.
+**macOS:** download [GodotCoop-macos.dmg](https://github.com/nevrozza/godot-coop-direct/releases/latest/download/GodotCoop-macos.dmg), open it and drag GodotCoop into Applications. For PR builds, download the `macos-release-files` artifact from [Actions](https://github.com/nevrozza/godot-coop-direct/actions). Builds use an ad-hoc signature, not Apple Developer ID notarization; Gatekeeper may require explicit approval in Privacy & Security. Only approve builds from a trusted source. Use Join a session to paste a direct IP/access key or invite code/link (automatic `godotcoop://` browser handoff remains Windows-only). Existing Windows hosts use the same protocol and require the exact matching Godot version. Godot editor packages in `/Applications` and `~/Applications` are discovered automatically; you can also select a `.app` manually or download the matching version.
 
-1. **[Download Godot Co-op](https://github.com/i-Roboticist/godot-coop/releases/latest/download/GodotCoop-windows.zip)**, unzip it anywhere and run `GodotCoop.exe`. Nothing to install.
+1. **[Download Godot Co-op](https://github.com/nevrozza/godot-coop-direct/releases/latest/download/GodotCoop-windows.zip)**, unzip it anywhere and run `GodotCoop.exe`. Nothing to install.
 2. **Host:** click **Host a project**, pick your project folder and click **Start hosting**. Godot opens with a **Co-op** dock.
 3. **Invite:** send the invite code (or the short code) to your teammate.
 4. **Join:** your teammate pastes it into the search bar at the top of their app, then clicks **Download and open in Godot**.
@@ -110,7 +112,7 @@ The explicit mode binds the ENet UDP socket to the selected IPv4 address and adv
 
 The IP and port are remembered locally. The editor can also rejoin the last session using its existing saved invite. Access keys are random session credentials, not user-selected passwords; a new session or regenerated invites requires a new key. Over a VPN, use the host's VPN IP. Allow inbound UDP on the actual port in the host firewall.
 
-**No app?** The editor plugin works on its own too. Copy `addons/godot_coop` from [`godot_coop_plugin.zip`](https://github.com/i-Roboticist/godot-coop/releases/latest/download/godot_coop_plugin.zip) into your project, enable **Godot Co-op** under *Project → Project Settings → Plugins*, and use the Co-op dock to host or join.
+**No app?** The editor plugin works on its own too. Copy `addons/godot_coop` from [`godot_coop_plugin.zip`](https://github.com/nevrozza/godot-coop-direct/releases/latest/download/godot_coop_plugin.zip) into your project, enable **Godot Co-op** under *Project → Project Settings → Plugins*, and use the Co-op dock to host or join.
 
 ## 🎥 See it in action
 
