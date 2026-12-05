@@ -1,0 +1,72 @@
+name: Publish existing build
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-release.yml']
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Build workflow run ID on main
+        required: true
+        type: string
+      tag:
+        description: New release tag (v...)
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish v1.1.2-direct.1 from verified main build'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id || '47465510527' }}
+      TAG: ${{ inputs.tag || 'v1.1.2-direct.1' }}
+    steps:
+      - name: Validate source build and publish its artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
+          run="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")"
+          jq -e --arg repo "$GH_REPO" '
+            .conclusion == "success" and .head_branch == "main" and
+            .head_repository.full_name == $repo and
+            .event == "push" and .path == ".github/workflows/build.yml"
+          ' <<< "$run" >/dev/null
+          sha="$(jq -er .head_sha <<< "$run")"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists; refusing to reuse it." >&2
+            exit 1
+          fi
+          mkdir release
+          gh run download "$RUN_ID" --name release-files --dir release
+          gh run download "$RUN_ID" --name macos-release-files --dir release
+          for file in GodotCoop-macos.dmg GodotCoop-windows.zip godot_coop_plugin.zip; do
+            test -s "release/$file"
+          done
+          {
+            echo "Install Godot Co-op Direct from the assets below."
+            echo
+            echo "- **macOS:** Universal DMG for Apple Silicon and Intel. Drag GodotCoop into Applications. Ad-hoc signed, not notarized."
+            echo "- **Windows:** unzip the Windows ZIP and run GodotCoop.exe. This build may be unsigned."
+            echo "- **Editor plugin:** extract the plugin ZIP into your Godot project."
+            echo
+            echo "Built and tested in [GitHub Actions](https://github.com/$GH_REPO/actions/runs/$RUN_ID) from commit `$sha`."
+          } > release-notes.md
+          gh release create "$TAG" \
+            release/GodotCoop-macos.dmg \
+            release/GodotCoop-windows.zip \
+            release/godot_coop_plugin.zip \
+            --target "$sha" --title "Godot Co-op Direct $TAG" --notes-file release-notes.md --latest
