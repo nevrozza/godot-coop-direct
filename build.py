@@ -1,6 +1,7 @@
 """Build Godot Co-op.
 
     python build.py                 # Windows app -> dist/GodotCoop/GodotCoop.exe
+    python build.py --macos         # macOS app and DMG (default on macOS)
     python build.py --linux         # also a Linux build (the relay runs fine on a Linux server)
     python build.py --test          # run the automated test suites first
     python build.py --sign          # code-sign the exes (see "Code signing" in README.md)
@@ -13,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
+import platform
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
@@ -26,6 +28,16 @@ def find_godot() -> str:
     if env and Path(env).exists():
         return env
     home = Path.home()
+    if platform.system() == "Darwin":
+        for root in (Path("/Applications"), home / "Applications", home / "Downloads"):
+            for app in sorted(root.glob("Godot*.app"), reverse=True):
+                for name in ("Godot", "Godot_mono"):
+                    exe = app / "Contents" / "MacOS" / name
+                    if exe.is_file():
+                        return str(exe)
+    for name in ("godot", "godot4"):
+        if shutil.which(name):
+            return shutil.which(name)
     for base in [home / "Downloads", home / "Desktop", Path("C:/Godot"), Path("C:/Program Files")]:
         if base.exists():
             for p in sorted(base.rglob("Godot_v4*_console.exe"), reverse=True):
@@ -90,7 +102,28 @@ def zip_addon(dest: Path, prefix: str) -> None:
     print("wrote", dest)
 
 
+def build_macos(godot: str) -> None:
+    if platform.system() != "Darwin":
+        sys.exit("The macOS DMG build requires macOS.")
+    out = DIST / "GodotCoop-macos"
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    bundle = out / "GodotCoop.app"
+    run([godot, "--headless", "--path", APP, "--export-release", "macOS", bundle])
+    run(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle])
+    # Package the .app alongside an Applications shortcut for drag-and-drop install.
+    (out / "Applications").symlink_to("/Applications", target_is_directory=True)
+    dmg = DIST / "GodotCoop-macos.dmg"
+    run(["/usr/bin/hdiutil", "create", "-ov", "-format", "UDZO", "-volname", "Godot Co-op", "-srcfolder", out, dmg])
+    zip_addon(DIST / "godot_coop_plugin.zip", "addons/godot_coop/")
+    print("\\nBuilt:", dmg)
+
+
 def main() -> None:
+    macos = "--macos" in sys.argv or (platform.system() == "Darwin" and "--windows" not in sys.argv)
+    if macos and ("--sign" in sys.argv or "--linux" in sys.argv):
+        sys.exit("--sign and --linux apply to the Windows build; use --windows explicitly.")
     godot = find_godot()
     print("using", godot)
     if "--test" in sys.argv:
@@ -99,6 +132,10 @@ def main() -> None:
         run([sys.executable, REPO / "tests" / "editor" / "run_editor_tests.py"])
     # 1. The plugin travels inside the app as a zip so the app can install it into projects.
     zip_addon(APP / "payload" / "godot_coop_addon.zip", "")
+    if macos:
+        run([godot, "--headless", "--editor", "--quit", "--path", APP])
+        build_macos(godot)
+        return
     # 2. Icon.
     if not (APP / "icon.ico").exists():
         run([godot, "--headless", "--path", APP, "-s", REPO / "tools" / "make_icon.gd"])
