@@ -1134,12 +1134,13 @@ func _start_join(text: String) -> void:
 	join_plan = {}
 	join_trust = false
 	join_session = Session.new()
+	join_session.log_line.connect(func(message): print("[join] ", message))
 	join_session.state_changed.connect(_on_join_state)
 	join_session.welcomed.connect(_on_join_welcomed)
+	join_state = "connecting"
 	join_session.join(join_code, profile, "download", join_dest)
 	if join_session.files != null:
 		_wire_join_files()
-	join_state = "connecting"
 	render()
 
 
@@ -1187,13 +1188,18 @@ func _on_short_relay_message(m: Dictionary) -> void:
 
 func _cancel_join() -> void:
 	if join_session != null:
-		if join_session.state in ["connected", "connecting", "waiting_approval", "reconnecting"]:
-			join_session.end_session("Cancelled")
+		var old = join_session
 		join_session = null
+		old.state_changed.disconnect(_on_join_state)
+		old.welcomed.disconnect(_on_join_welcomed)
+		if old.state in ["connected", "connecting", "waiting_approval", "reconnecting"]:
+			old.end_session("Cancelled", true)
+		old.shutdown()
 	join_state = ""
 
 
 func _on_join_state(st: String, detail: String) -> void:
+	print("[join] state: ", st)
 	match st:
 		"waiting_approval":
 			join_state = "approval"
